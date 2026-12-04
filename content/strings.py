@@ -57,6 +57,14 @@ VOICE = {"ru": "ru-RU-DmitryNeural", "en": "en-US-AndrewNeural", "kk": "kk-KZ-Da
          "ko": "ko-KR-InJoonNeural", "hi": "hi-IN-MadhurNeural", "uz": "uz-UZ-SardorNeural"}
 LANGS = list(S)
 
+# ElevenLabs (с 04.12.2026): (voice_id, model). kk/uz только eleven_v3; для uz language_code не передаём.
+EL_VOICE = {"ru": ("ogi2DyUAKJb7CEdqqvlU", "eleven_multilingual_v2"), "kk": ("Wa1HorICOC58Tie62cWB", "eleven_v3"),
+            "uz": ("cfWx14ZbaEUT4BjIA5tH", "eleven_v3"), "en": ("nPczCjzI2devNBz1zQrb", "eleven_multilingual_v2"),
+            "es": ("l1zE9xgNpUTaQCZzpNJa", "eleven_multilingual_v2"), "pt": ("CstacWqMhJQlnfLPxRG4", "eleven_multilingual_v2"),
+            "ar": ("R6nda3uM038xEEKi7GFl", "eleven_multilingual_v2"), "hi": ("P1bg08DkjqiVEzOn76yG", "eleven_multilingual_v2"),
+            "zh": ("MI36FIkp9wRP7cpWKPTl", "eleven_multilingual_v2"), "ja": ("3JDquces8E8bkmvbh6Bc", "eleven_multilingual_v2"),
+            "ko": ("YBRudLRm83BV5Mazcr42", "eleven_multilingual_v2")}
+
 
 # Строка для клиник в описании каждого ролика (24.10.2026)
 CLINIC_LINE = {

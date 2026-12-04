@@ -18,7 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent  # easymed/
 sys.path.insert(0, str(ROOT / "content"))
-from strings import S, VOICE  # noqa: E402
+from strings import S, VOICE, EL_VOICE  # noqa: E402
 
 IMG = HERE.parent / "hf_cartoon/img"
 TTS = Path(__import__("os").environ.get("EDGE_TTS", str(Path.home() / "Movies/tiktok/.venv/bin/edge-tts")))
@@ -79,10 +79,47 @@ def split_sents(text):
 CACHE = HERE / "tts_cache"
 
 
+EL_KEY = __import__("os").environ.get("ELEVENLABS_API_KEY", "").strip()
+
+
+def el_one(text, vid, model, key):
+    """ElevenLabs: одно предложение в key (mp3 44.1 кГц). 429/5xx — растущая пауза; иначе исключение."""
+    import json as _j
+    import urllib.error
+    import urllib.request
+    st = 0.5
+    body = _j.dumps({"text": text, "model_id": model,
+                     "voice_settings": {"stability": st, "similarity_boost": 0.75}}).encode()
+    url = f"https://api.elevenlabs.io/v1/text-to-speech/{vid}?output_format=mp3_44100_64"
+    for k in range(8):
+        req = urllib.request.Request(url, data=body, headers={"xi-api-key": EL_KEY, "Content-Type": "application/json",
+                                                              "Accept": "audio/mpeg"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                data = r.read()
+            if len(data) > 1000:
+                key.write_bytes(data)
+                return
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504):
+                raise RuntimeError(f"ElevenLabs {e.code}: {e.read()[:200]!r}")
+        except (urllib.error.URLError, TimeoutError):
+            pass
+        time.sleep(min(60, 2 * 2 ** k))
+    raise RuntimeError(f"ElevenLabs gave up: {text[:60]}")
+
+
 def tts_one(text, voice, mp3, sub):
-    """Одно предложение; кэш по (голос, текст). При сбое edge-tts — растущая пауза, чтобы не злить сервер."""
+    """Одно предложение; кэш по (голос, текст). voice — имя голоса edge или ("el", voice_id, model)."""
     import hashlib
     CACHE.mkdir(exist_ok=True)
+    if isinstance(voice, tuple):
+        _, vid, model = voice
+        key = CACHE / ("el_" + hashlib.sha1(f"el|{vid}|{model}|{text}".encode()).hexdigest() + ".mp3")
+        if not (key.exists() and key.stat().st_size > 1000):
+            el_one(text, vid, model, key)
+        shutil.copy(key, mp3)
+        return
     key = CACHE / (hashlib.sha1(f"{voice}|-5%|{text}".encode()).hexdigest() + ".mp3")
     if key.exists() and key.stat().st_size > 1000:
         shutil.copy(key, mp3)
@@ -113,7 +150,7 @@ def tts(text, voice, mp3, sub):
         t += d + 0.15
     lst = tmp / "list.txt"
     sil = tmp / "sil.mp3"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-t", "0.15", "-i", "anullsrc=r=24000:cl=mono", "-c:a", "libmp3lame", "-b:a", "48k", str(sil)], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-t", "0.15", "-i", "anullsrc=r=" + ("44100" if isinstance(voice, tuple) else "24000") + ":cl=mono", "-c:a", "libmp3lame", "-b:a", "48k", str(sil)], check=True)
     lst.write_text("".join(f"file '{m}'\nfile '{sil}'\n" for m in parts))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst), "-c:a", "libmp3lame", "-b:a", "64k", str(mp3)], check=True)
     ts = lambda x: f"{int(x//3600):02d}:{int(x%3600//60):02d}:{int(x%60):02d},{int(round(x%1*1000)):03d}"
@@ -170,11 +207,22 @@ def build(cid, lang):
     shutil.copy(HERE / "gsap.min.js", P / "assets/gsap.min.js")
 
     chs = chapters(c, s, lang)
+    # Голос на весь ролик один: ElevenLabs, если есть ключ; при любом сбое — весь ролик на edge (не смешиваем голоса)
+    voice = VOICE[lang]
+    if EL_KEY and lang in EL_VOICE:
+        try:
+            for i, (_, text, _, _) in enumerate(chs, 1):
+                tts(text, ("el",) + EL_VOICE[lang], P / f"assets/n{i:02d}.mp3", P / f"assets/n{i:02d}.srt")
+            voice = ("el",) + EL_VOICE[lang]
+        except Exception as e:  # noqa: BLE001
+            print(f"ElevenLabs failed, edge fallback: {e}", file=sys.stderr)
+    (P / "voice.txt").write_text("elevenlabs" if isinstance(voice, tuple) else "edge")
     lens, srt, t = [], [], COVER
     for i, (_, text, img, _) in enumerate(chs, 1):
         shutil.copy(IMG / f"{img}.png", P / "assets" / f"{img}.png")
         mp3, sub = P / f"assets/n{i:02d}.mp3", P / f"assets/n{i:02d}.srt"
-        tts(text, VOICE[lang], mp3, sub)
+        if not isinstance(voice, tuple):
+            tts(text, voice, mp3, sub)
         ln = round(dur(mp3) + PAUSE, 2)
         srt += [(a + t, z + t, x) for a, z, x in srt_cues(sub)]
         lens.append(ln)

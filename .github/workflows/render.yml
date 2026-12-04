@@ -33,6 +33,8 @@ jobs:
       - name: render
         timeout-minutes: 325
         continue-on-error: true
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: bash video/cards/shard.sh ${{ matrix.shard }} ${{ inputs.total }} ${{ matrix.sub }} ${{ inputs.nsub }}
       - uses: actions/upload-artifact@v4
         if: always()
