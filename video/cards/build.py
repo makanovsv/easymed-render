@@ -101,7 +101,7 @@ def el_one(text, vid, model, key):
                 key.write_bytes(data)
                 return
         except urllib.error.HTTPError as e:
-            if e.code not in (429, 500, 502, 503, 504):
+            if e.code not in (409, 429, 500, 502, 503, 504):  # 409: голос из библиотеки добавляется параллельно
                 raise RuntimeError(f"ElevenLabs {e.code}: {e.read()[:200]!r}")
         except (urllib.error.URLError, TimeoutError):
             pass
